@@ -1,0 +1,53 @@
+name: iOS Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Set up JDK
+      uses: actions/setup-java@v3
+      with:
+        distribution: temurin
+        java-version: 17
+
+    - name: Build KMP iOS Framework
+      run: ./gradlew iosBinaries
+
+    - name: Install CocoaPods
+      run: sudo gem install cocoapods
+
+    - name: Install iOS Dependencies
+      run: pod install --project-directory=iosApp
+
+    - name: Setup Certificates
+      run: |
+        echo $CERTIFICATE_P12 | base64 --decode > certificate.p12
+        echo $PROVISIONING_PROFILE | base64 --decode > profile.mobileprovision
+
+    - name: Build iOS App
+      run: xcodebuild -workspace iosApp/YourApp.xcworkspace \
+                       -scheme YourApp \
+                       -configuration Release \
+                       -sdk iphoneos \
+                       -archivePath ${{ github.workspace }}/build/YourApp.xcarchive archive
+
+    - name: Export .ipa
+      run: xcodebuild -exportArchive \
+                       -archivePath ${{ github.workspace }}/build/YourApp.xcarchive \
+                       -exportOptionsPlist iosApp/ExportOptions.plist \
+                       -exportPath ${{ github.workspace }}/build/ipa
+
+    - name: Upload .ipa
+      uses: actions/upload-artifact@v3
+      with:
+        name: ios-app
+        path: build/ipa
